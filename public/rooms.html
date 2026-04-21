@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Rooms - Sunrise Motel</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+<div class="app">
+
+  <nav class="sidebar">
+    <div class="sidebar-logo"><h2>🏨 Sunrise Motel</h2><p>Management Portal</p></div>
+    <div class="sidebar-nav">
+      <a href="dashboard.html" class="nav-link"><i class="fa fa-home"></i> Dashboard</a>
+      <a href="customers.html" class="nav-link"><i class="fa fa-users"></i> Customers</a>
+      <a href="bookings.html"  class="nav-link"><i class="fa fa-calendar-alt"></i> Bookings</a>
+      <a href="payments.html"  class="nav-link"><i class="fa fa-credit-card"></i> Payments</a>
+      <a href="rooms.html"     class="nav-link active"><i class="fa fa-bed"></i> Rooms</a>
+    </div>
+    <div class="sidebar-footer">
+      <div class="sidebar-user"><strong id="userName">—</strong><span id="userRole">—</span></div>
+      <button class="btn btn-danger btn-sm" onclick="logout()"><i class="fa fa-sign-out-alt"></i> Logout</button>
+    </div>
+  </nav>
+
+  <main class="content">
+    <div class="page-header">
+      <h1><i class="fa fa-bed"></i> Rooms</h1>
+      <button class="btn btn-primary" onclick="openModal()"><i class="fa fa-plus"></i> Add Room</button>
+    </div>
+
+    <div class="card">
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr><th>Room No.</th><th>Type</th><th>Rate / Night</th><th>Status</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="roomTable">
+            <tr><td colspan="5" class="text-center text-muted">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Add / Edit Room Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="modalTitle">Add Room</span>
+      <button class="modal-close" onclick="closeModal()">&times;</button>
+    </div>
+    <div id="formAlert" style="display:none"></div>
+    <form id="roomForm">
+      <input type="hidden" id="roomId">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Room Number *</label>
+          <input type="text" id="room_number" class="form-control" placeholder="e.g. 101" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Type *</label>
+          <select id="type" class="form-control" required>
+            <option value="">— Select type —</option>
+            <option value="single">Single</option>
+            <option value="double">Double</option>
+            <option value="suite">Suite</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Rate per Night ($) *</label>
+          <input type="number" id="rate_per_night" class="form-control" placeholder="0.00" step="0.01" min="1" required>
+        </div>
+        <div class="form-group" id="statusGroup" style="display:none">
+          <label class="form-label">Status</label>
+          <select id="status" class="form-control">
+            <option value="available">Available</option>
+            <option value="occupied">Occupied</option>
+            <option value="maintenance">Maintenance</option>
+          </select>
+        </div>
+      </div>
+      <div class="text-right mt-2">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+        &nbsp;
+        <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> Save Room</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  function getToken() { return localStorage.getItem('motel_token'); }
+  function getUser()  { return JSON.parse(localStorage.getItem('motel_user') || '{}'); }
+  function logout()   { localStorage.clear(); window.location.href = '/login.html'; }
+
+  async function apiFetch(url, opts = {}) {
+    const res = await fetch(url, {
+      ...opts,
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getToken()}`, ...opts.headers }
+    });
+    if (res.status === 401) { logout(); return null; }
+    return res;
+  }
+
+  function statusBadge(s) {
+    const map = { available:'success', occupied:'danger', maintenance:'warning' };
+    return `<span class="badge badge-${map[s]||'secondary'}">${s}</span>`;
+  }
+
+  async function loadRooms() {
+    const res = await apiFetch('/api/rooms');
+    if (!res) return;
+    const data = await res.json();
+    const tbody = document.getElementById('roomTable');
+
+    if (!data.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty-state"><i class="fa fa-bed"></i><br>No rooms added yet</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.map(r => `
+      <tr>
+        <td><strong>${r.room_number}</strong></td>
+        <td>${r.type.charAt(0).toUpperCase() + r.type.slice(1)}</td>
+        <td>$${parseFloat(r.rate_per_night).toFixed(2)}</td>
+        <td>${statusBadge(r.status)}</td>
+        <td class="action-group">
+          <button class="btn btn-info btn-sm" onclick='editRoom(${JSON.stringify(r)})'><i class="fa fa-edit"></i> Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteRoom(${r.id})"><i class="fa fa-trash"></i></button>
+        </td>
+      </tr>`).join('');
+  }
+
+  function openModal(room = null) {
+    document.getElementById('formAlert').style.display = 'none';
+    document.getElementById('roomForm').reset();
+    document.getElementById('roomId').value = '';
+    document.getElementById('modalTitle').textContent = room ? 'Edit Room' : 'Add Room';
+    document.getElementById('statusGroup').style.display = room ? 'block' : 'none';
+
+    if (room) {
+      document.getElementById('roomId').value        = room.id;
+      document.getElementById('room_number').value   = room.room_number;
+      document.getElementById('type').value          = room.type;
+      document.getElementById('rate_per_night').value= room.rate_per_night;
+      document.getElementById('status').value        = room.status;
+    }
+    document.getElementById('modalOverlay').classList.add('active');
+  }
+
+  function editRoom(room) { openModal(room); }
+  function closeModal()   { document.getElementById('modalOverlay').classList.remove('active'); }
+
+  async function deleteRoom(id) {
+    if (!confirm('Delete this room? This cannot be undone.')) return;
+    const res = await apiFetch(`/api/rooms/${id}`, { method: 'DELETE' });
+    if (!res) return;
+    if (res.ok) loadRooms();
+    else { const d = await res.json(); alert(d.error); }
+  }
+
+  document.getElementById('roomForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('roomId').value;
+    const body = {
+      room_number:    document.getElementById('room_number').value.trim(),
+      type:           document.getElementById('type').value,
+      rate_per_night: parseFloat(document.getElementById('rate_per_night').value),
+      status:         document.getElementById('status').value || 'available'
+    };
+    const alertEl = document.getElementById('formAlert');
+    const url    = id ? `/api/rooms/${id}` : '/api/rooms';
+    const method = id ? 'PUT' : 'POST';
+    const res = await apiFetch(url, { method, body: JSON.stringify(body) });
+    if (!res) return;
+    if (!res.ok) {
+      const err = await res.json();
+      alertEl.className = 'alert alert-error';
+      alertEl.textContent = err.error;
+      alertEl.style.display = 'block';
+      return;
+    }
+    closeModal();
+    loadRooms();
+  });
+
+  (async () => {
+    if (!getToken()) { window.location.href = '/login.html'; return; }
+    const user = getUser();
+    // Rooms page is admin only
+    if (user.role !== 'admin') { window.location.href = '/dashboard.html'; return; }
+    document.getElementById('userName').textContent = user.name || user.username;
+    document.getElementById('userRole').textContent = user.role;
+    await loadRooms();
+  })();
+</script>
+</body>
+</html>

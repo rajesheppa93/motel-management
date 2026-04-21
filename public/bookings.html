@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Bookings - Sunrise Motel</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+<div class="app">
+
+  <nav class="sidebar">
+    <div class="sidebar-logo"><h2>🏨 Sunrise Motel</h2><p>Management Portal</p></div>
+    <div class="sidebar-nav">
+      <a href="dashboard.html" class="nav-link"><i class="fa fa-home"></i> Dashboard</a>
+      <a href="customers.html" class="nav-link"><i class="fa fa-users"></i> Customers</a>
+      <a href="bookings.html"  class="nav-link active"><i class="fa fa-calendar-alt"></i> Bookings</a>
+      <a href="payments.html"  class="nav-link"><i class="fa fa-credit-card"></i> Payments</a>
+      <a href="rooms.html"     class="nav-link" id="roomsLink"><i class="fa fa-bed"></i> Rooms</a>
+    </div>
+    <div class="sidebar-footer">
+      <div class="sidebar-user"><strong id="userName">—</strong><span id="userRole">—</span></div>
+      <button class="btn btn-danger btn-sm" onclick="logout()"><i class="fa fa-sign-out-alt"></i> Logout</button>
+    </div>
+  </nav>
+
+  <main class="content">
+    <div class="page-header">
+      <h1><i class="fa fa-calendar-alt"></i> Bookings</h1>
+      <button class="btn btn-primary" onclick="openModal()"><i class="fa fa-plus"></i> New Booking</button>
+    </div>
+
+    <!-- Filter tabs -->
+    <div style="display:flex;gap:8px;margin-bottom:16px;">
+      <button class="btn btn-primary btn-sm" onclick="loadBookings()">All</button>
+      <button class="btn btn-outline btn-sm" onclick="loadBookings('active')">Active</button>
+      <button class="btn btn-outline btn-sm" onclick="loadBookings('checked_out')">Checked Out</button>
+      <button class="btn btn-outline btn-sm" onclick="loadBookings('cancelled')">Cancelled</button>
+    </div>
+
+    <div class="card">
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Guest</th><th>Room</th><th>Check-in</th><th>Check-out</th><th>Nights</th><th>Total</th><th>Status</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="bookingTable">
+            <tr><td colspan="9" class="text-center text-muted">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- New Booking Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">New Booking</span>
+      <button class="modal-close" onclick="closeModal()">&times;</button>
+    </div>
+    <div id="formAlert" style="display:none"></div>
+    <form id="bookingForm">
+      <div class="form-group">
+        <label class="form-label">Customer *</label>
+        <select id="customer_id" class="form-control" required>
+          <option value="">— Select customer —</option>
+        </select>
+        <p class="form-help">Can't find the customer? <a href="customers.html">Register them first</a>.</p>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Room *</label>
+        <select id="room_id" class="form-control" required onchange="updateSummary()">
+          <option value="">— Select available room —</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Check-in Date *</label>
+          <input type="date" id="check_in" class="form-control" required onchange="updateSummary()">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Check-out Date *</label>
+          <input type="date" id="check_out" class="form-control" required onchange="updateSummary()">
+        </div>
+      </div>
+
+      <div class="summary-box" id="summaryBox" style="display:none">
+        <p><span>Room:</span> <strong id="sumRoom">—</strong></p>
+        <p><span>Rate:</span> <strong id="sumRate">—</strong></p>
+        <p><span>Nights:</span> <strong id="sumNights">—</strong></p>
+        <p class="summary-total"><span>Total Amount:</span> <strong id="sumTotal">—</strong></p>
+      </div>
+
+      <div class="text-right mt-2">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+        &nbsp;
+        <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> Create Booking</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  function getToken() { return localStorage.getItem('motel_token'); }
+  function getUser()  { return JSON.parse(localStorage.getItem('motel_user') || '{}'); }
+  function logout()   { localStorage.clear(); window.location.href = '/login.html'; }
+
+  async function apiFetch(url, opts = {}) {
+    const res = await fetch(url, {
+      ...opts,
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getToken()}`, ...opts.headers }
+    });
+    if (res.status === 401) { logout(); return null; }
+    return res;
+  }
+
+  function fmtDate(d) { return new Date(d).toLocaleDateString(); }
+  function statusBadge(s) {
+    const map = { active:'success', checked_out:'secondary', cancelled:'danger' };
+    return `<span class="badge badge-${map[s]||'secondary'}">${s.replace('_',' ')}</span>`;
+  }
+
+  let availableRooms = [];
+
+  async function loadBookings(status) {
+    const url = status ? `/api/bookings?status=${status}` : '/api/bookings';
+    const res = await apiFetch(url);
+    if (!res) return;
+    const data = await res.json();
+    const tbody = document.getElementById('bookingTable');
+
+    if (!data.length) {
+      tbody.innerHTML = '<tr><td colspan="9" class="empty-state"><i class="fa fa-calendar-alt"></i><br>No bookings found</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.map((b, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td>
+          <strong>${b.customer_name}</strong><br>
+          <small class="text-muted">${b.id_number} | ${b.customer_phone}</small>
+        </td>
+        <td>${b.room_number} <small class="text-muted">(${b.room_type})</small></td>
+        <td>${fmtDate(b.check_in)}</td>
+        <td>${fmtDate(b.check_out)}</td>
+        <td>${b.nights}</td>
+        <td><strong>$${parseFloat(b.total_amount).toFixed(2)}</strong></td>
+        <td>${statusBadge(b.status)}</td>
+        <td class="action-group">
+          <a href="payments.html?booking=${b.id}" class="btn btn-info btn-sm"><i class="fa fa-credit-card"></i> Payments</a>
+          ${b.status === 'active' ? `<button class="btn btn-warning btn-sm" onclick="checkout(${b.id})"><i class="fa fa-sign-out-alt"></i> Check Out</button>` : ''}
+          ${b.status === 'active' ? `<button class="btn btn-danger btn-sm" onclick="cancel(${b.id})"><i class="fa fa-times"></i></button>` : ''}
+        </td>
+      </tr>`).join('');
+  }
+
+  async function checkout(id) {
+    if (!confirm('Confirm check-out for this booking?')) return;
+    const res = await apiFetch(`/api/bookings/${id}/checkout`, { method: 'PUT' });
+    if (!res) return;
+    if (res.ok) loadBookings();
+    else { const d = await res.json(); alert(d.error); }
+  }
+
+  async function cancel(id) {
+    if (!confirm('Cancel this booking? This will free up the room.')) return;
+    const res = await apiFetch(`/api/bookings/${id}/cancel`, { method: 'PUT' });
+    if (!res) return;
+    if (res.ok) loadBookings();
+    else { const d = await res.json(); alert(d.error); }
+  }
+
+  async function openModal() {
+    document.getElementById('formAlert').style.display = 'none';
+    document.getElementById('bookingForm').reset();
+    document.getElementById('summaryBox').style.display = 'none';
+
+    // Load customers
+    const cRes = await apiFetch('/api/customers');
+    if (!cRes) return;
+    const customers = await cRes.json();
+    const cSel = document.getElementById('customer_id');
+    cSel.innerHTML = '<option value="">— Select customer —</option>' +
+      customers.map(c => `<option value="${c.id}">${c.name} (${c.id_number} | ${c.phone})</option>`).join('');
+
+    // Load available rooms
+    const rRes = await apiFetch('/api/rooms/available');
+    if (!rRes) return;
+    availableRooms = await rRes.json();
+    const rSel = document.getElementById('room_id');
+    rSel.innerHTML = '<option value="">— Select available room —</option>' +
+      availableRooms.map(r => `<option value="${r.id}" data-rate="${r.rate_per_night}" data-label="${r.room_number} (${r.type})">${r.room_number} — ${r.type} — $${r.rate_per_night}/night</option>`).join('');
+
+    // Set today as default check-in
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('check_in').value  = today;
+    document.getElementById('check_in').min    = today;
+    document.getElementById('check_out').min   = today;
+
+    document.getElementById('modalOverlay').classList.add('active');
+  }
+
+  function closeModal() { document.getElementById('modalOverlay').classList.remove('active'); }
+
+  function updateSummary() {
+    const roomSel  = document.getElementById('room_id');
+    const checkIn  = document.getElementById('check_in').value;
+    const checkOut = document.getElementById('check_out').value;
+    const box = document.getElementById('summaryBox');
+
+    if (!roomSel.value || !checkIn || !checkOut) { box.style.display = 'none'; return; }
+
+    const opt  = roomSel.selectedOptions[0];
+    const rate = parseFloat(opt.dataset.rate);
+    const nights = Math.ceil((new Date(checkOut) - new Date(checkIn)) / 86400000);
+
+    if (nights <= 0) { box.style.display = 'none'; return; }
+
+    document.getElementById('sumRoom').textContent   = opt.dataset.label;
+    document.getElementById('sumRate').textContent   = `$${rate.toFixed(2)} / night`;
+    document.getElementById('sumNights').textContent = nights;
+    document.getElementById('sumTotal').textContent  = `$${(rate * nights).toFixed(2)}`;
+    box.style.display = 'block';
+  }
+
+  document.getElementById('bookingForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = {
+      customer_id: parseInt(document.getElementById('customer_id').value),
+      room_id:     parseInt(document.getElementById('room_id').value),
+      check_in:    document.getElementById('check_in').value,
+      check_out:   document.getElementById('check_out').value
+    };
+    const alertEl = document.getElementById('formAlert');
+    const res = await apiFetch('/api/bookings', { method: 'POST', body: JSON.stringify(body) });
+    if (!res) return;
+    if (!res.ok) {
+      const err = await res.json();
+      alertEl.className = 'alert alert-error';
+      alertEl.textContent = err.error;
+      alertEl.style.display = 'block';
+      return;
+    }
+    closeModal();
+    loadBookings();
+  });
+
+  (async () => {
+    if (!getToken()) { window.location.href = '/login.html'; return; }
+    const user = getUser();
+    document.getElementById('userName').textContent = user.name || user.username;
+    document.getElementById('userRole').textContent = user.role;
+    if (user.role !== 'admin') document.getElementById('roomsLink').style.display = 'none';
+    await loadBookings();
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Receipt - Sunrise Motel</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body style="background:#f0f2f5;">
+
+<!-- Topbar (hidden when printing) -->
+<div class="receipt-topbar no-print">
+  <div>
+    <a href="javascript:history.back()" class="btn btn-outline" style="color:#fff;border-color:rgba(255,255,255,.5);">
+      <i class="fa fa-arrow-left"></i> Back
+    </a>
+  </div>
+  <div>
+    <button class="btn btn-success" onclick="window.print()"><i class="fa fa-print"></i> Print Receipt</button>
+  </div>
+</div>
+
+<div class="receipt-page" id="receiptContent" style="display:none">
+  <div class="receipt-body">
+
+    <!-- Header -->
+    <div class="receipt-header">
+      <div style="font-size:36px;margin-bottom:6px;">🏨</div>
+      <h1>Sunrise Motel</h1>
+      <p>123 Hospitality Lane, Cityville</p>
+      <p>Phone: +1 (800) 555-0100 &nbsp;|&nbsp; Email: info@sunrisemotel.com</p>
+      <div class="receipt-badge" id="receiptNumber">RECEIPT</div>
+    </div>
+
+    <!-- Two columns: guest info + booking info -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:20px;">
+      <div class="receipt-section">
+        <h3>Guest Information</h3>
+        <div class="receipt-row"><span class="label">Name</span><span class="value" id="guestName">—</span></div>
+        <div class="receipt-row"><span class="label">ID / Passport</span><span class="value" id="guestId">—</span></div>
+        <div class="receipt-row"><span class="label">Phone</span><span class="value" id="guestPhone">—</span></div>
+        <div class="receipt-row"><span class="label">Email</span><span class="value" id="guestEmail">—</span></div>
+        <div class="receipt-row"><span class="label">Address</span><span class="value" id="guestAddress" style="text-align:right;max-width:160px;">—</span></div>
+      </div>
+
+      <div class="receipt-section">
+        <h3>Stay Details</h3>
+        <div class="receipt-row"><span class="label">Room</span><span class="value" id="roomNumber">—</span></div>
+        <div class="receipt-row"><span class="label">Type</span><span class="value" id="roomType">—</span></div>
+        <div class="receipt-row"><span class="label">Check-in</span><span class="value" id="checkIn">—</span></div>
+        <div class="receipt-row"><span class="label">Check-out</span><span class="value" id="checkOut">—</span></div>
+        <div class="receipt-row"><span class="label">Duration</span><span class="value" id="nights">—</span></div>
+        <div class="receipt-row"><span class="label">Rate</span><span class="value" id="rate">—</span></div>
+      </div>
+    </div>
+
+    <!-- Payment Summary -->
+    <div class="receipt-section">
+      <h3>Payment Summary</h3>
+      <div class="receipt-total-box">
+        <div class="receipt-total-row">
+          <span>Total Room Charges</span>
+          <span id="totalAmount">—</span>
+        </div>
+        <div class="receipt-total-row">
+          <span>Total Payments Made</span>
+          <span id="totalPaid">—</span>
+        </div>
+        <div class="receipt-total-row grand">
+          <span>Balance Remaining</span>
+          <span id="balance">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- This Payment -->
+    <div class="receipt-section">
+      <h3>This Payment</h3>
+      <div class="receipt-row"><span class="label">Receipt No.</span><span class="value" id="receiptNo">—</span></div>
+      <div class="receipt-row"><span class="label">Amount Paid</span><span class="value" id="amountPaid" style="font-size:18px;font-weight:700;color:#1a3a5c;">—</span></div>
+      <div class="receipt-row"><span class="label">Method</span><span class="value" id="payMethod">—</span></div>
+      <div class="receipt-row"><span class="label">Date &amp; Time</span><span class="value" id="payDate">—</span></div>
+      <div class="receipt-row" id="notesRow" style="display:none"><span class="label">Notes</span><span class="value" id="payNotes">—</span></div>
+    </div>
+
+    <!-- Footer -->
+    <div class="receipt-footer">
+      <div class="signature-area">
+        <div class="signature-line">Guest Signature</div>
+        <div class="signature-line">Staff Signature</div>
+      </div>
+      <p style="margin-top:20px;">Thank you for choosing Sunrise Motel!</p>
+      <p>We hope to see you again soon. Have a safe journey.</p>
+      <p style="margin-top:8px;font-size:11px;">This is a computer-generated receipt and is valid without a stamp.</p>
+    </div>
+
+  </div>
+</div>
+
+<div id="errorMsg" style="display:none;max-width:500px;margin:60px auto;text-align:center;">
+  <div style="font-size:48px;">⚠️</div>
+  <h2>Receipt not found</h2>
+  <p class="text-muted">The payment ID may be invalid or you may not have permission.</p>
+  <br>
+  <a href="payments.html" class="btn btn-primary">Back to Payments</a>
+</div>
+
+<script>
+  function getToken() { return localStorage.getItem('motel_token'); }
+  function logout()   { localStorage.clear(); window.location.href = '/login.html'; }
+
+  function fmtDate(d) {
+    return new Date(d).toLocaleDateString('en-US', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+  }
+  function fmtDateTime(d) {
+    return new Date(d).toLocaleString('en-US', { year:'numeric', month:'long', day:'numeric', hour:'2-digit', minute:'2-digit' });
+  }
+
+  (async () => {
+    if (!getToken()) { window.location.href = '/login.html'; return; }
+
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('id');
+    if (!id) { document.getElementById('errorMsg').style.display = 'block'; return; }
+
+    const res = await fetch(`/api/payments/${id}`, {
+      headers: { 'Authorization': `Bearer ${getToken()}` }
+    });
+
+    if (res.status === 401) { logout(); return; }
+
+    if (!res.ok) {
+      document.getElementById('errorMsg').style.display = 'block';
+      return;
+    }
+
+    const p = await res.json();
+
+    // Populate receipt
+    document.getElementById('receiptNumber').textContent = p.receipt_number;
+    document.getElementById('receiptNo').textContent     = p.receipt_number;
+
+    document.getElementById('guestName').textContent    = p.customer_name;
+    document.getElementById('guestId').textContent      = p.id_number;
+    document.getElementById('guestPhone').textContent   = p.customer_phone;
+    document.getElementById('guestEmail').textContent   = p.customer_email || '—';
+    document.getElementById('guestAddress').textContent = p.customer_address || '—';
+
+    document.getElementById('roomNumber').textContent = p.room_number;
+    document.getElementById('roomType').textContent   = p.room_type;
+    document.getElementById('checkIn').textContent    = fmtDate(p.check_in);
+    document.getElementById('checkOut').textContent   = fmtDate(p.check_out);
+    document.getElementById('nights').textContent     = `${p.nights} night${p.nights !== 1 ? 's' : ''}`;
+    document.getElementById('rate').textContent       = `$${parseFloat(p.rate_per_night).toFixed(2)} / night`;
+
+    document.getElementById('totalAmount').textContent = `$${parseFloat(p.total_amount).toFixed(2)}`;
+    document.getElementById('totalPaid').textContent   = `$${parseFloat(p.total_paid).toFixed(2)}`;
+    document.getElementById('balance').textContent     = `$${parseFloat(p.balance).toFixed(2)}`;
+
+    document.getElementById('amountPaid').textContent  = `$${parseFloat(p.amount).toFixed(2)}`;
+    document.getElementById('payMethod').textContent   = p.payment_method.charAt(0).toUpperCase() + p.payment_method.slice(1);
+    document.getElementById('payDate').textContent     = fmtDateTime(p.payment_date);
+
+    if (p.notes) {
+      document.getElementById('payNotes').textContent = p.notes;
+      document.getElementById('notesRow').style.display = 'flex';
+    }
+
+    document.title = `Receipt ${p.receipt_number} - Sunrise Motel`;
+    document.getElementById('receiptContent').style.display = 'block';
+  })();
+</script>
+</body>
+</html>

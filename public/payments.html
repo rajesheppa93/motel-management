@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Payments - Sunrise Motel</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+<div class="app">
+
+  <nav class="sidebar">
+    <div class="sidebar-logo"><h2>🏨 Sunrise Motel</h2><p>Management Portal</p></div>
+    <div class="sidebar-nav">
+      <a href="dashboard.html" class="nav-link"><i class="fa fa-home"></i> Dashboard</a>
+      <a href="customers.html" class="nav-link"><i class="fa fa-users"></i> Customers</a>
+      <a href="bookings.html"  class="nav-link"><i class="fa fa-calendar-alt"></i> Bookings</a>
+      <a href="payments.html"  class="nav-link active"><i class="fa fa-credit-card"></i> Payments</a>
+      <a href="rooms.html"     class="nav-link" id="roomsLink"><i class="fa fa-bed"></i> Rooms</a>
+    </div>
+    <div class="sidebar-footer">
+      <div class="sidebar-user"><strong id="userName">—</strong><span id="userRole">—</span></div>
+      <button class="btn btn-danger btn-sm" onclick="logout()"><i class="fa fa-sign-out-alt"></i> Logout</button>
+    </div>
+  </nav>
+
+  <main class="content">
+    <div class="page-header">
+      <h1><i class="fa fa-credit-card"></i> Payments</h1>
+      <button class="btn btn-primary" onclick="openModal()"><i class="fa fa-plus"></i> Record Payment</button>
+    </div>
+
+    <div class="card">
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Receipt No.</th><th>Guest</th><th>Room</th><th>Amount</th><th>Method</th><th>Date</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="paymentTable">
+            <tr><td colspan="8" class="text-center text-muted">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Record Payment Modal -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Record Payment</span>
+      <button class="modal-close" onclick="closeModal()">&times;</button>
+    </div>
+    <div id="formAlert" style="display:none"></div>
+
+    <form id="paymentForm">
+      <div class="form-group">
+        <label class="form-label">Booking *</label>
+        <select id="booking_id" class="form-control" required onchange="loadBookingSummary()">
+          <option value="">— Select booking —</option>
+        </select>
+      </div>
+
+      <!-- Booking summary -->
+      <div class="summary-box" id="bookingSummary" style="display:none">
+        <p><span>Guest:</span>       <strong id="sumGuest">—</strong></p>
+        <p><span>Room:</span>        <strong id="sumRoom">—</strong></p>
+        <p><span>Dates:</span>       <strong id="sumDates">—</strong></p>
+        <p><span>Total Due:</span>   <strong id="sumTotal">—</strong></p>
+        <p><span>Total Paid:</span>  <strong id="sumPaid">—</strong></p>
+        <p class="summary-total"><span>Balance:</span> <strong id="sumBalance">—</strong></p>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Amount ($) *</label>
+          <input type="number" id="amount" class="form-control" placeholder="0.00" step="0.01" min="0.01" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Payment Method *</label>
+          <select id="payment_method" class="form-control" required>
+            <option value="">— Select —</option>
+            <option value="cash">Cash</option>
+            <option value="card">Card</option>
+            <option value="online">Online Transfer</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Notes</label>
+        <textarea id="notes" class="form-control" rows="2" placeholder="Optional notes…"></textarea>
+      </div>
+
+      <div class="text-right mt-2">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+        &nbsp;
+        <button type="submit" class="btn btn-success"><i class="fa fa-save"></i> Save Payment</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  function getToken() { return localStorage.getItem('motel_token'); }
+  function getUser()  { return JSON.parse(localStorage.getItem('motel_user') || '{}'); }
+  function logout()   { localStorage.clear(); window.location.href = '/login.html'; }
+
+  async function apiFetch(url, opts = {}) {
+    const res = await fetch(url, {
+      ...opts,
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getToken()}`, ...opts.headers }
+    });
+    if (res.status === 401) { logout(); return null; }
+    return res;
+  }
+
+  function fmtDate(d) { return new Date(d).toLocaleDateString(); }
+  function fmtDateTime(d) { return new Date(d).toLocaleString(); }
+
+  async function loadPayments() {
+    const res = await apiFetch('/api/payments');
+    if (!res) return;
+    const data = await res.json();
+    const tbody = document.getElementById('paymentTable');
+
+    if (!data.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-state"><i class="fa fa-credit-card"></i><br>No payments recorded yet</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.map((p, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td><strong>${p.receipt_number}</strong></td>
+        <td>${p.customer_name}</td>
+        <td>${p.room_number}</td>
+        <td><strong>$${parseFloat(p.amount).toFixed(2)}</strong></td>
+        <td><span class="badge badge-info">${p.payment_method}</span></td>
+        <td>${fmtDateTime(p.payment_date)}</td>
+        <td>
+          <a href="receipt.html?id=${p.id}" class="btn btn-primary btn-sm" target="_blank">
+            <i class="fa fa-print"></i> Receipt
+          </a>
+        </td>
+      </tr>`).join('');
+  }
+
+  async function openModal() {
+    document.getElementById('formAlert').style.display = 'none';
+    document.getElementById('paymentForm').reset();
+    document.getElementById('bookingSummary').style.display = 'none';
+
+    // Load active bookings
+    const res = await apiFetch('/api/bookings?status=active');
+    if (!res) return;
+    const bookings = await res.json();
+    const sel = document.getElementById('booking_id');
+
+    // Check if a booking was pre-selected from URL
+    const params = new URLSearchParams(window.location.search);
+    const preBooking = params.get('booking');
+
+    sel.innerHTML = '<option value="">— Select booking —</option>' +
+      bookings.map(b => `
+        <option value="${b.id}">${b.customer_name} — Room ${b.room_number} (Check-in: ${fmtDate(b.check_in)})
+        </option>`).join('');
+
+    if (preBooking) {
+      sel.value = preBooking;
+      await loadBookingSummary();
+    }
+
+    document.getElementById('modalOverlay').classList.add('active');
+  }
+
+  function closeModal() {
+    document.getElementById('modalOverlay').classList.remove('active');
+    // Clear URL param
+    history.replaceState(null, '', '/payments.html');
+  }
+
+  async function loadBookingSummary() {
+    const id = document.getElementById('booking_id').value;
+    const box = document.getElementById('bookingSummary');
+    if (!id) { box.style.display = 'none'; return; }
+
+    const res = await apiFetch(`/api/bookings/${id}/payments`);
+    if (!res) return;
+    const data = await res.json();
+
+    // Also get booking info for names/dates
+    const bRes = await apiFetch(`/api/bookings/${id}`);
+    if (!bRes) return;
+    const booking = await bRes.json();
+
+    document.getElementById('sumGuest').textContent  = booking.customer_name;
+    document.getElementById('sumRoom').textContent   = `${booking.room_number} (${booking.room_type})`;
+    document.getElementById('sumDates').textContent  = `${fmtDate(booking.check_in)} → ${fmtDate(booking.check_out)} (${booking.nights} nights)`;
+    document.getElementById('sumTotal').textContent  = `$${data.total_amount.toFixed(2)}`;
+    document.getElementById('sumPaid').textContent   = `$${data.total_paid.toFixed(2)}`;
+    document.getElementById('sumBalance').textContent= `$${data.balance.toFixed(2)}`;
+
+    // Pre-fill amount with balance
+    if (data.balance > 0) document.getElementById('amount').value = data.balance.toFixed(2);
+
+    box.style.display = 'block';
+  }
+
+  document.getElementById('paymentForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = {
+      booking_id:     parseInt(document.getElementById('booking_id').value),
+      amount:         parseFloat(document.getElementById('amount').value),
+      payment_method: document.getElementById('payment_method').value,
+      notes:          document.getElementById('notes').value.trim()
+    };
+    const alertEl = document.getElementById('formAlert');
+    const res = await apiFetch('/api/payments', { method: 'POST', body: JSON.stringify(body) });
+    if (!res) return;
+    const data = await res.json();
+
+    if (!res.ok) {
+      alertEl.className = 'alert alert-error';
+      alertEl.textContent = data.error;
+      alertEl.style.display = 'block';
+      return;
+    }
+
+    closeModal();
+    loadPayments();
+    // Open receipt
+    window.open(`/receipt.html?id=${data.id}`, '_blank');
+  });
+
+  (async () => {
+    if (!getToken()) { window.location.href = '/login.html'; return; }
+    const user = getUser();
+    document.getElementById('userName').textContent = user.name || user.username;
+    document.getElementById('userRole').textContent = user.role;
+    if (user.role !== 'admin') document.getElementById('roomsLink').style.display = 'none';
+
+    await loadPayments();
+
+    // Auto-open modal if ?booking= in URL
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('booking')) openModal();
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Dashboard - Sunrise Motel</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- Sidebar -->
+  <nav class="sidebar">
+    <div class="sidebar-logo">
+      <h2>🏨 Sunrise Motel</h2>
+      <p>Management Portal</p>
+    </div>
+    <div class="sidebar-nav">
+      <a href="dashboard.html" class="nav-link active"><i class="fa fa-home"></i> Dashboard</a>
+      <a href="customers.html" class="nav-link"><i class="fa fa-users"></i> Customers</a>
+      <a href="bookings.html"  class="nav-link"><i class="fa fa-calendar-alt"></i> Bookings</a>
+      <a href="payments.html"  class="nav-link"><i class="fa fa-credit-card"></i> Payments</a>
+      <a href="rooms.html"     class="nav-link" id="roomsLink"><i class="fa fa-bed"></i> Rooms</a>
+    </div>
+    <div class="sidebar-footer">
+      <div class="sidebar-user">
+        <strong id="userName">—</strong>
+        <span id="userRole">—</span>
+      </div>
+      <button class="btn btn-danger btn-sm" onclick="logout()"><i class="fa fa-sign-out-alt"></i> Logout</button>
+    </div>
+  </nav>
+
+  <!-- Main content -->
+  <main class="content">
+    <div class="page-header">
+      <h1><i class="fa fa-home"></i> Dashboard</h1>
+      <span class="text-muted" id="todayDate"></span>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon">🛏️</div>
+        <div class="stat-value" id="totalRooms">—</div>
+        <div class="stat-label">Total Rooms</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">✅</div>
+        <div class="stat-value" id="available">—</div>
+        <div class="stat-label">Available</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">🔴</div>
+        <div class="stat-value" id="occupied">—</div>
+        <div class="stat-label">Occupied</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">📋</div>
+        <div class="stat-value" id="activeBookings">—</div>
+        <div class="stat-label">Active Bookings</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">📥</div>
+        <div class="stat-value" id="todayCheckins">—</div>
+        <div class="stat-label">Today's Check-ins</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">📤</div>
+        <div class="stat-value" id="todayCheckouts">—</div>
+        <div class="stat-label">Today's Check-outs</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">💰</div>
+        <div class="stat-value" id="monthRevenue">—</div>
+        <div class="stat-label">Revenue This Month</div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+      <!-- Recent Bookings -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title"><i class="fa fa-calendar-alt"></i> Recent Bookings</span>
+          <a href="bookings.html" class="btn btn-outline btn-sm">View All</a>
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr><th>Guest</th><th>Room</th><th>Check-in</th><th>Status</th></tr>
+            </thead>
+            <tbody id="recentBookings">
+              <tr><td colspan="4" class="text-center text-muted">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Recent Payments -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title"><i class="fa fa-credit-card"></i> Recent Payments</span>
+          <a href="payments.html" class="btn btn-outline btn-sm">View All</a>
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr><th>Guest</th><th>Room</th><th>Amount</th><th>Method</th></tr>
+            </thead>
+            <tbody id="recentPayments">
+              <tr><td colspan="4" class="text-center text-muted">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+  function getToken() { return localStorage.getItem('motel_token'); }
+  function getUser()  { return JSON.parse(localStorage.getItem('motel_user') || '{}'); }
+
+  function logout() {
+    localStorage.removeItem('motel_token');
+    localStorage.removeItem('motel_user');
+    window.location.href = '/login.html';
+  }
+
+  async function apiFetch(url) {
+    const res = await fetch(url, {
+      headers: { 'Authorization': `Bearer ${getToken()}` }
+    });
+    if (res.status === 401) { logout(); return null; }
+    return res.json();
+  }
+
+  function fmtDate(d) {
+    return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function statusBadge(s) {
+    const map = { active:'success', checked_out:'secondary', cancelled:'danger', available:'success', occupied:'danger', maintenance:'warning' };
+    return `<span class="badge badge-${map[s]||'secondary'}">${s.replace('_',' ')}</span>`;
+  }
+
+  (async () => {
+    if (!getToken()) { window.location.href = '/login.html'; return; }
+
+    const user = getUser();
+    document.getElementById('userName').textContent = user.name || user.username;
+    document.getElementById('userRole').textContent = user.role;
+    document.getElementById('todayDate').textContent = new Date().toDateString();
+
+    // Hide Rooms link for non-admins
+    if (user.role !== 'admin') document.getElementById('roomsLink').style.display = 'none';
+
+    const stats = await apiFetch('/api/dashboard/stats');
+    if (stats) {
+      document.getElementById('totalRooms').textContent    = stats.totalRooms;
+      document.getElementById('available').textContent     = stats.available;
+      document.getElementById('occupied').textContent      = stats.occupied;
+      document.getElementById('activeBookings').textContent= stats.activeBookings;
+      document.getElementById('todayCheckins').textContent = stats.todayCheckins;
+      document.getElementById('todayCheckouts').textContent= stats.todayCheckouts;
+      document.getElementById('monthRevenue').textContent  = '$' + parseFloat(stats.monthRevenue).toFixed(2);
+    }
+
+    const bookings = await apiFetch('/api/dashboard/recent-bookings');
+    const bTbody = document.getElementById('recentBookings');
+    if (bookings && bookings.length) {
+      bTbody.innerHTML = bookings.map(b => `
+        <tr>
+          <td>${b.customer_name}</td>
+          <td>${b.room_number} <small class="text-muted">(${b.room_type})</small></td>
+          <td>${fmtDate(b.check_in)}</td>
+          <td>${statusBadge(b.status)}</td>
+        </tr>`).join('');
+    } else {
+      bTbody.innerHTML = '<tr><td colspan="4" class="empty-state">No bookings yet</td></tr>';
+    }
+
+    const payments = await apiFetch('/api/dashboard/recent-payments');
+    const pTbody = document.getElementById('recentPayments');
+    if (payments && payments.length) {
+      pTbody.innerHTML = payments.map(p => `
+        <tr>
+          <td>${p.customer_name}</td>
+          <td>${p.room_number}</td>
+          <td><strong>$${parseFloat(p.amount).toFixed(2)}</strong></td>
+          <td><span class="badge badge-info">${p.payment_method}</span></td>
+        </tr>`).join('');
+    } else {
+      pTbody.innerHTML = '<tr><td colspan="4" class="empty-state">No payments yet</td></tr>';
+    }
+  })();
+</script>
+</body>
+</html>
